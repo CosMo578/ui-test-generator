@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# UI Test Generator
 
-## Getting Started
+A desktop-focused web app that scans publicly accessible websites for accessibility violations and usability issues. It combines specialized JavaScript libraries with the Gemini API to explain findings in plain English, generate contextual test scenarios, and export a downloadable PDF report.
 
-First, run the development server:
+## Features
+
+- **Accessibility scanning** via `@axe-core/playwright`
+- **Usability checks** via Cheerio (missing alt text, unlabelled inputs, buttons with no text)
+- **Performance metrics** via Playwright (DOMContentLoaded and full load time)
+- **Broken link detection** on the submitted page via `broken-link-checker`
+- **AI enrichment** via Gemini (plain-English explanations and generated test scenarios)
+- **PDF report export**
+
+## Requirements
+
+- Node.js 20+
+- A [Google Gemini API key](https://aistudio.google.com/apikey)
+
+## Setup
+
+1. Install dependencies:
+
+```bash
+npm install
+```
+
+2. Install Playwright Chromium (required for accessibility scans):
+
+```bash
+npm run install:browsers
+```
+
+2. Configure environment variables:
+
+```bash
+cp .env.example .env.local
+```
+
+Add your Gemini API key to `.env.local`:
+
+```
+GEMINI_API_KEY=your_gemini_api_key_here
+```
+
+3. Start the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in a desktop browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Usage
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Enter a public `http` or `https` URL.
+2. Click **Scan**.
+3. Review accessibility, usability, and broken-link findings.
+4. Read Gemini-generated explanations and test scenarios.
+5. Click **Download PDF Report** to export results.
 
-## Learn More
+## Deployment notes
 
-To learn more about Next.js, take a look at the following resources:
+This app uses Playwright and can take 30–60 seconds per scan. It is best suited for **local or self-hosted** deployment (`npm run build && npm start`).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Serverless platforms like Vercel may hit cold-start and timeout limits because Playwright requires a full Chromium browser at runtime.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Tech stack
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Next.js 16
+- Playwright + axe-core
+- Cheerio
+- broken-link-checker
+- Google Gemini API
+- jsPDF
