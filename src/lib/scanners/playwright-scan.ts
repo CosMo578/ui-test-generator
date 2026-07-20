@@ -2,7 +2,6 @@ import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 import type { Issue, IssueSeverity, LoadTime } from "../types";
 import type { Page } from "playwright";
-import type Axe from "axe-core";
 
 function mapAxeImpact(impact: string | null | undefined): IssueSeverity {
   switch (impact) {
@@ -17,7 +16,7 @@ function mapAxeImpact(impact: string | null | undefined): IssueSeverity {
   }
 }
 
-async function runAxeAnalysis(page: Page): Promise<Axe.AxeResults> {
+async function runAxeAnalysis(page: Page) {
   try {
     return await new AxeBuilder({ page }).analyze();
   } catch (error) {
@@ -44,7 +43,7 @@ export async function runPlaywrightScan(url: string): Promise<{
   const page = await context.newPage();
 
   try {
-    await page.goto(url, { waitUntil: "load", timeout: 30000 });
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 120000 });
 
     const loadTime = await page.evaluate(() => {
       const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
@@ -68,7 +67,7 @@ export async function runPlaywrightScan(url: string): Promise<{
           category: "accessibility" as const,
           rule: violation.id,
           description: violation.description,
-          selector: node.target.join(", "),
+          selector: Array.isArray(node.target) ? node.target.join(", ") : String(node.target),
           element: node.html,
           severity: mapAxeImpact(violation.impact),
           helpUrl: violation.helpUrl,

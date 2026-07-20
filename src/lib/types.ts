@@ -70,3 +70,14 @@ export type ScanStep =
   | "links"
   | "ai-analysis"
   | "complete";
+
+export type StepStatus = "pending" | "active" | "complete" | "error";
+
+export interface ScanLogEntry {
+  timestamp: string;
+  level: "info" | "warn" | "error";
+  step?: Exclude<ScanStep, "complete">;
+  message: string;
+}
+
+export type ScanStepStates = Record<Exclude<ScanStep, "complete">, StepStatus>;

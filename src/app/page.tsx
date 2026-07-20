@@ -1,30 +1,38 @@
 "use client";
 
 import { useState } from "react";
-import type { ScanResult, ScanStep } from "@/lib/types";
+import type { ScanLogEntry, ScanResult, ScanStep, ScanStepStates } from "@/lib/types";
+import { consumeScanStream, INITIAL_STEP_STATES } from "@/lib/scan-client";
 import { ResultsDashboard } from "@/components/ResultsDashboard";
+import { ScanLogPanel } from "@/components/ScanLogPanel";
 import { ScanProgress } from "@/components/ScanProgress";
 import { UrlInputForm } from "@/components/UrlInputForm";
+
+type ActiveStep = Exclude<ScanStep, "complete">;
 
 export default function Home() {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
-  const [activeStep, setActiveStep] = useState<ScanStep>("fetching");
+  const [stepStates, setStepStates] = useState<ScanStepStates>(INITIAL_STEP_STATES);
+  const [stepMessages, setStepMessages] = useState<Partial<Record<ActiveStep, string>>>({});
+  const [logs, setLogs] = useState<ScanLogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
+
+  function updateStep(step: ActiveStep, status: ScanStepStates[ActiveStep], message?: string) {
+    setStepStates((prev) => ({ ...prev, [step]: status }));
+    if (message) {
+      setStepMessages((prev) => ({ ...prev, [step]: message }));
+    }
+  }
 
   async function handleScan() {
     setLoading(true);
     setError(null);
     setResult(null);
-    setActiveStep("fetching");
-
-    const stepTimers = [
-      setTimeout(() => setActiveStep("usability"), 1500),
-      setTimeout(() => setActiveStep("accessibility"), 4000),
-      setTimeout(() => setActiveStep("links"), 8000),
-      setTimeout(() => setActiveStep("ai-analysis"), 12000),
-    ];
+    setLogs([]);
+    setStepStates(INITIAL_STEP_STATES);
+    setStepMessages({});
 
     try {
       const response = await fetch("/api/scan", {
@@ -33,19 +41,32 @@ export default function Home() {
         body: JSON.stringify({ url }),
       });
 
-      const data = await response.json();
-
       if (!response.ok) {
-        throw new Error(data.error ?? "Scan failed");
+        const data = await response.json().catch(() => ({}));
+        const message = data.error ?? `Scan request failed (${response.status})`;
+        console.error("[scan-client]", message);
+        throw new Error(message);
       }
 
-      setResult(data as ScanResult);
-      setActiveStep("complete");
+      const scanResult = await consumeScanStream(response, {
+        onStep: updateStep,
+        onLog: (entry) => setLogs((prev) => [...prev, entry]),
+      });
+
+      setResult(scanResult);
     } catch (scanError) {
-      setError(scanError instanceof Error ? scanError.message : "Scan failed");
-      setActiveStep("fetching");
+      const message = scanError instanceof Error ? scanError.message : "Scan failed";
+      setError(message);
+      setLogs((prev) => [
+        ...prev,
+        {
+          timestamp: new Date().toISOString(),
+          level: "error",
+          message,
+        },
+      ]);
+      console.error("[scan-client] Scan failed:", scanError);
     } finally {
-      stepTimers.forEach(clearTimeout);
       setLoading(false);
     }
   }
@@ -71,7 +92,11 @@ export default function Home() {
           onSubmit={handleScan}
         />
 
-        {loading && <ScanProgress activeStep={activeStep} />}
+        {(loading || logs.length > 0) && (
+          <ScanProgress stepStates={stepStates} stepMessages={stepMessages} />
+        )}
+
+        {(loading || logs.length > 0) && <ScanLogPanel logs={logs} />}
 
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
