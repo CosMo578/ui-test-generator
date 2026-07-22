@@ -1,8 +1,9 @@
+import { NextResponse } from "next/server";
 import { z } from "zod";
-import { runScan } from "@/lib/scan-orchestrator";
 import type { ScanStreamEvent } from "@/lib/scan-logger";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const scanRequestSchema = z.object({
@@ -16,7 +17,7 @@ function encodeEvent(event: ScanStreamEvent): Uint8Array {
 export async function POST(request: Request) {
   if (!process.env.GEMINI_API_KEY) {
     console.error("[scan] GEMINI_API_KEY is not configured");
-    return Response.json(
+    return NextResponse.json(
       { error: "GEMINI_API_KEY is not configured. Add it to .env.local." },
       { status: 500 },
     );
@@ -27,19 +28,27 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     console.error("[scan] Invalid JSON body received");
-    return Response.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
   const parsed = scanRequestSchema.safeParse(body);
   if (!parsed.success) {
     console.error("[scan] Missing URL in request");
-    return Response.json({ error: "URL is required" }, { status: 400 });
+    return NextResponse.json({ error: "URL is required" }, { status: 400 });
   }
+
+  // Dynamic import keeps Playwright/axe out of the route module graph at boot,
+  // which avoids Turbopack "handler is not a function" failures.
+  const { runScan } = await import("@/lib/scan-orchestrator");
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (event: ScanStreamEvent) => {
-        controller.enqueue(encodeEvent(event));
+        try {
+          controller.enqueue(encodeEvent(event));
+        } catch {
+          // Client may have disconnected.
+        }
       };
 
       try {
@@ -57,16 +66,19 @@ export async function POST(request: Request) {
           details: err.stack,
         });
       } finally {
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          // Already closed.
+        }
       }
     },
   });
 
-  return new Response(stream, {
+  return new NextResponse(stream, {
     headers: {
-      "Content-Type": "application/x-ndjson",
+      "Content-Type": "application/x-ndjson; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
     },
   });
 }

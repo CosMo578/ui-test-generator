@@ -94,7 +94,8 @@ Generate 3-6 contextual manual test scenarios based on the findings.`;
     const text = result.response.text();
     const parsed = geminiResponseSchema.parse(JSON.parse(extractJson(text)));
     return parsed;
-  } catch {
+  } catch (error) {
+    console.error("Error analyzing with Gemini:", error);
     return null;
   }
 }

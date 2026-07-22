@@ -1,4 +1,4 @@
-import type { Issue, IssueSeverity, ScanResult, ScanSummary } from "./types";
+import type { BrokenLinkIssue, Issue, IssueSeverity, ScanResult, ScanSummary } from "./types";
 import { validateScanUrl } from "./validate-url";
 import { runCheerioChecks } from "./scanners/cheerio-checks";
 import { runPlaywrightScan } from "./scanners/playwright-scan";
@@ -64,6 +64,11 @@ export async function runScan(urlInput: string, emit?: ScanEmitter): Promise<Sca
   setStep("fetching", "active", "Downloading page HTML");
   setStep("accessibility", "active", "Launching browser for accessibility scan");
 
+  const emptyPlaywrightResult = {
+    loadTime: { domContentLoaded: 0, load: 0 },
+    accessibilityIssues: [] as Issue[],
+  };
+
   const htmlTask = fetchPageHtml(url)
     .then((html) => {
       setStep("fetching", "complete", "Page HTML downloaded");
@@ -91,9 +96,14 @@ export async function runScan(urlInput: string, emit?: ScanEmitter): Promise<Sca
       return result;
     })
     .catch((error) => {
-      setStep("accessibility", "error", "Accessibility scan failed");
-      logError(error, "accessibility", "Playwright/axe scan failed");
-      throw error;
+      // Soft-fail: usability/links/Gemini can still run without axe results.
+      const message = error instanceof Error ? error.message : "Accessibility scan failed";
+      setStep("accessibility", "complete", "Skipped — browser scan failed");
+      log("warn", `Playwright/axe skipped: ${message}`, "accessibility");
+      if (error instanceof Error && error.stack) {
+        console.warn("[scan:accessibility]", error.stack);
+      }
+      return emptyPlaywrightResult;
     });
 
   let html: string;
@@ -102,7 +112,8 @@ export async function runScan(urlInput: string, emit?: ScanEmitter): Promise<Sca
   try {
     [html, playwrightResult] = await Promise.all([htmlTask, playwrightTask]);
   } catch (error) {
-    throw error instanceof Error ? error : new Error("Scan failed during fetch or accessibility");
+    // Only HTML fetch failures reach here now — Playwright soft-fails above.
+    throw error instanceof Error ? error : new Error("Scan failed while fetching page HTML");
   }
 
   setStep("usability", "active", "Running Cheerio usability checks");
@@ -121,14 +132,19 @@ export async function runScan(urlInput: string, emit?: ScanEmitter): Promise<Sca
   }
 
   setStep("links", "active", "Checking links on page");
-  let brokenLinks: Awaited<ReturnType<typeof checkBrokenLinks>>;
+  let brokenLinks: BrokenLinkIssue[] = [];
   try {
     brokenLinks = await checkBrokenLinks(html, url);
     setStep("links", "complete", `Found ${brokenLinks.length} broken links`);
   } catch (error) {
-    setStep("links", "error", "Broken link check failed");
-    logError(error, "links", "Link checker failed");
-    throw error instanceof Error ? error : new Error("Broken link check failed");
+    // Soft-fail: continue the scan with whatever we have (usually []).
+    const message = error instanceof Error ? error.message : "Broken link check failed";
+    setStep("links", "complete", "Skipped — link checker failed");
+    log("warn", `Broken link check skipped: ${message}`, "links");
+    if (error instanceof Error && error.stack) {
+      console.warn("[scan:links]", error.stack);
+    }
+    brokenLinks = [];
   }
 
   const allIssues: Issue[] = [

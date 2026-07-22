@@ -5,9 +5,10 @@ import type { ScanResult } from "@/lib/types";
 
 interface DownloadReportButtonProps {
   result: ScanResult;
+  className?: string;
 }
 
-export function DownloadReportButton({ result }: DownloadReportButtonProps) {
+export function DownloadReportButton({ result, className = "" }: DownloadReportButtonProps) {
   const [loading, setLoading] = useState(false);
 
   async function handleDownload() {
@@ -43,7 +44,7 @@ export function DownloadReportButton({ result }: DownloadReportButtonProps) {
       type="button"
       onClick={handleDownload}
       disabled={loading}
-      className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-900 transition hover:bg-zinc-50 disabled:opacity-60"
+      className={`rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-medium text-zinc-900 transition hover:bg-zinc-50 disabled:opacity-60 ${className}`}
     >
       {loading ? "Generating PDF..." : "Download PDF Report"}
     </button>

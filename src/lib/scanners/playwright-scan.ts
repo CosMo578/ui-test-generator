@@ -3,6 +3,14 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Issue, IssueSeverity, LoadTime } from "../types";
 import type { Page } from "playwright";
 
+const NAVIGATION_TIMEOUT_MS = 60000;
+const SETTLE_TIMEOUT_MS = 5000;
+
+const DESKTOP_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+
+const BLOCKED_RESOURCE_TYPES = new Set(["image", "media", "font"]);
+
 function mapAxeImpact(impact: string | null | undefined): IssueSeverity {
   switch (impact) {
     case "critical":
@@ -34,16 +42,38 @@ async function runAxeAnalysis(page: Page) {
   }
 }
 
+async function blockHeavyResources(page: Page) {
+  await page.route("**/*", (route) => {
+    if (BLOCKED_RESOURCE_TYPES.has(route.request().resourceType())) {
+      return route.abort();
+    }
+    return route.continue();
+  });
+}
+
 export async function runPlaywrightScan(url: string): Promise<{
   loadTime: LoadTime;
   accessibilityIssues: Issue[];
 }> {
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    userAgent: DESKTOP_USER_AGENT,
+    viewport: { width: 1280, height: 800 },
+    ignoreHTTPSErrors: true,
+  });
   const page = await context.newPage();
 
   try {
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await blockHeavyResources(page);
+
+    // "commit" returns as soon as the response is received — avoids hanging on
+    // heavy WordPress sites that never fire DOMContentLoaded in headless Chromium.
+    await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS });
+
+    // Give the DOM a short window to parse before axe runs.
+    await page.waitForLoadState("domcontentloaded", { timeout: SETTLE_TIMEOUT_MS }).catch(() => {
+      // Continue anyway — axe can still analyze a partial DOM.
+    });
 
     const loadTime = await page.evaluate(() => {
       const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
@@ -51,8 +81,10 @@ export async function runPlaywrightScan(url: string): Promise<{
         return { domContentLoaded: 0, load: 0 };
       }
       return {
-        domContentLoaded: Math.round(entry.domContentLoadedEventEnd - entry.startTime),
-        load: Math.round(entry.loadEventEnd - entry.startTime),
+        domContentLoaded: Math.round(
+          Math.max(0, entry.domContentLoadedEventEnd - entry.startTime),
+        ),
+        load: Math.round(Math.max(0, entry.loadEventEnd - entry.startTime)),
       };
     });
 

@@ -9,5 +9,5 @@ export function getGeminiClient(): GoogleGenerativeAI | null {
 export function getGeminiModel() {
   const client = getGeminiClient();
   if (!client) return null;
-  return client.getGenerativeModel({ model: "gemini-2.0-flash" });
+  return client.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
 }

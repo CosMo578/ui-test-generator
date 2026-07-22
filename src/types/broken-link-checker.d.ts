@@ -11,6 +11,6 @@ declare module "broken-link-checker" {
         complete?: () => void;
       },
     );
-    scan(html: string, baseURL: URL): boolean;
+    scan(html: string, baseURL: string | URL): boolean;
   }
 }

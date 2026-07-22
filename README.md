@@ -1,6 +1,6 @@
 # UI Test Generator
 
-A desktop-focused web app that scans publicly accessible websites for accessibility violations and usability issues. It combines specialized JavaScript libraries with the Gemini API to explain findings in plain English, generate contextual test scenarios, and export a downloadable PDF report.
+A responsive web app that scans publicly accessible websites for accessibility violations and usability issues. It combines specialized JavaScript libraries with the Gemini API to explain findings in plain English, generate contextual test scenarios, and export a downloadable PDF report.
 
 ## Features
 
@@ -48,7 +48,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in a desktop browser.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Usage
 
