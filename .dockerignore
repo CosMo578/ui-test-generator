@@ -4,6 +4,7 @@ node_modules
 .gitignore
 .env*
 *.md
+pnpm-workspace.yaml
 .cursor
 Dockerfile
 .dockerignore
