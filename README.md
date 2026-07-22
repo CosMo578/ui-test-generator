@@ -58,11 +58,41 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 4. Read Gemini-generated explanations and test scenarios.
 5. Click **Download PDF Report** to export results.
 
-## Deployment notes
+## Deployment (Render)
 
-This app uses Playwright and can take 30–60 seconds per scan. It is best suited for **local or self-hosted** deployment (`npm run build && npm start`).
+This app uses Playwright and can take 30–120 seconds per scan. Deploy as a **Docker Web Service** (not a static site or serverless function).
 
-Serverless platforms like Vercel may hit cold-start and timeout limits because Playwright requires a full Chromium browser at runtime.
+### Files included
+
+- `Dockerfile` — multi-stage build with Chromium for accessibility scans
+- `.dockerignore` — keeps the image lean
+- `render.yaml` — optional Render Blueprint
+
+### Deploy on Render
+
+1. Push this repo to GitHub or GitLab.
+2. In [Render](https://render.com), choose **New → Web Service** and connect the repo.
+3. Set **Environment** to **Docker** (Render auto-detects the `Dockerfile`).
+4. Add environment variable `GEMINI_API_KEY` with your production key.
+5. Use at least the **Starter** plan (512 MB); **Standard (1 GB+)** is recommended for Chromium.
+6. Set **Health Check Path** to `/`.
+7. Deploy.
+
+Alternatively, use the Blueprint: **New → Blueprint** and point Render at this repo (uses `render.yaml`).
+
+### Local Docker test
+
+```bash
+docker build -t ui-test-generator .
+docker run --rm -p 3000:3000 -e GEMINI_API_KEY=your_key ui-test-generator
+```
+
+Open [http://localhost:3000](http://localhost:3000) and run a scan against `https://example.com`.
+
+### Notes
+
+- Serverless platforms like Vercel may hit cold-start and timeout limits because Playwright requires a full Chromium browser at runtime.
+- Render free-tier services spin down after idle; the first request after sleep may be slow.
 
 ## Tech stack
 
