@@ -2,60 +2,113 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { ScanResult } from "../types";
 
+const LEFT = 14;
+const RIGHT_MARGIN = 14;
+const LINE_HEIGHT = 5;
+const BOTTOM_MARGIN = 20;
+
+function contentWidth(doc: jsPDF): number {
+  return doc.internal.pageSize.getWidth() - LEFT - RIGHT_MARGIN;
+}
+
 function addSectionTitle(doc: jsPDF, title: string, y: number): number {
   doc.setFontSize(14);
   doc.setFont("helvetica", "bold");
-  doc.text(title, 14, y);
+  doc.text(title, LEFT, y);
   return y + 8;
 }
 
 function ensureSpace(doc: jsPDF, y: number, needed: number): number {
   const pageHeight = doc.internal.pageSize.getHeight();
-  if (y + needed > pageHeight - 20) {
+  if (y + needed > pageHeight - BOTTOM_MARGIN) {
     doc.addPage();
     return 20;
   }
   return y;
 }
 
+/** Draw wrapped text and return the next Y position. */
+function writeWrapped(
+  doc: jsPDF,
+  text: string,
+  y: number,
+  options?: { fontStyle?: "normal" | "bold"; fontSize?: number; x?: number },
+): number {
+  const x = options?.x ?? LEFT;
+  const maxWidth = doc.internal.pageSize.getWidth() - x - RIGHT_MARGIN;
+  const fontSize = options?.fontSize ?? 10;
+  const fontStyle = options?.fontStyle ?? "normal";
+
+  doc.setFontSize(fontSize);
+  doc.setFont("helvetica", fontStyle);
+
+  const lines: string[] = doc.splitTextToSize(text || "", maxWidth);
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  for (const line of lines) {
+    if (y + LINE_HEIGHT > pageHeight - BOTTOM_MARGIN) {
+      doc.addPage();
+      y = 20;
+      doc.setFontSize(fontSize);
+      doc.setFont("helvetica", fontStyle);
+    }
+    doc.text(line, x, y);
+    y += LINE_HEIGHT;
+  }
+
+  return y;
+}
+
 export function generatePdfReport(result: ScanResult): Uint8Array {
   const doc = new jsPDF();
+  const width = contentWidth(doc);
   let y = 20;
 
   doc.setFontSize(20);
   doc.setFont("helvetica", "bold");
-  doc.text("UI Test Generator Report", 14, y);
+  doc.text("UI Test Generator Report", LEFT, y);
   y += 12;
 
-  doc.setFontSize(11);
-  doc.setFont("helvetica", "normal");
-  doc.text(`URL: ${result.url}`, 14, y);
+  y = writeWrapped(doc, `URL: ${result.url}`, y, { fontSize: 11 });
+  y += 1;
+  y = writeWrapped(doc, `Page title: ${result.pageTitle}`, y, { fontSize: 11 });
+  y += 1;
+  y = writeWrapped(
+    doc,
+    `Scanned: ${new Date(result.scannedAt).toLocaleString()}`,
+    y,
+    { fontSize: 11 },
+  );
   y += 6;
-  doc.text(`Page title: ${result.pageTitle}`, 14, y);
-  y += 6;
-  doc.text(`Scanned: ${new Date(result.scannedAt).toLocaleString()}`, 14, y);
-  y += 10;
 
   doc.setFont("helvetica", "bold");
-  doc.text("Summary", 14, y);
+  doc.setFontSize(11);
+  doc.text("Summary", LEFT, y);
   y += 6;
-  doc.setFont("helvetica", "normal");
-  doc.text(`Total issues: ${result.summary.totalIssues}`, 14, y);
-  y += 6;
-  doc.text(
+  y = writeWrapped(doc, `Total issues: ${result.summary.totalIssues}`, y, {
+    fontSize: 11,
+  });
+  y += 1;
+  y = writeWrapped(
+    doc,
     `Critical: ${result.summary.bySeverity.critical} | Serious: ${result.summary.bySeverity.serious} | Moderate: ${result.summary.bySeverity.moderate} | Minor: ${result.summary.bySeverity.minor}`,
-    14,
     y,
+    { fontSize: 11 },
   );
-  y += 10;
+  y += 6;
 
   y = addSectionTitle(doc, "Performance", y);
-  doc.setFontSize(11);
-  doc.setFont("helvetica", "normal");
-  doc.text(`DOMContentLoaded: ${result.loadTime.domContentLoaded} ms`, 14, y);
+  y = writeWrapped(
+    doc,
+    `DOMContentLoaded: ${result.loadTime.domContentLoaded} ms`,
+    y,
+    { fontSize: 11 },
+  );
+  y += 1;
+  y = writeWrapped(doc, `Full load: ${result.loadTime.load} ms`, y, {
+    fontSize: 11,
+  });
   y += 6;
-  doc.text(`Full load: ${result.loadTime.load} ms`, 14, y);
-  y += 10;
 
   if (result.issues.accessibility.length > 0) {
     y = ensureSpace(doc, y, 40);
@@ -69,8 +122,15 @@ export function generatePdfReport(result: ScanResult): Uint8Array {
         issue.description,
         issue.selector ?? "",
       ]),
-      styles: { fontSize: 8 },
+      styles: { fontSize: 8, overflow: "linebreak", cellWidth: "wrap" },
+      columnStyles: {
+        0: { cellWidth: 28 },
+        1: { cellWidth: 22 },
+        2: { cellWidth: "auto" },
+        3: { cellWidth: 40 },
+      },
       headStyles: { fillColor: [30, 30, 30] },
+      margin: { left: LEFT, right: RIGHT_MARGIN },
     });
     y = (doc as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
   }
@@ -87,8 +147,15 @@ export function generatePdfReport(result: ScanResult): Uint8Array {
         issue.description,
         issue.selector ?? "",
       ]),
-      styles: { fontSize: 8 },
+      styles: { fontSize: 8, overflow: "linebreak", cellWidth: "wrap" },
+      columnStyles: {
+        0: { cellWidth: 28 },
+        1: { cellWidth: 22 },
+        2: { cellWidth: "auto" },
+        3: { cellWidth: 40 },
+      },
       headStyles: { fillColor: [30, 30, 30] },
+      margin: { left: LEFT, right: RIGHT_MARGIN },
     });
     y = (doc as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
   }
@@ -100,8 +167,13 @@ export function generatePdfReport(result: ScanResult): Uint8Array {
       startY: y,
       head: [["URL", "Reason"]],
       body: result.issues.brokenLinks.map((issue) => [issue.url, issue.brokenReason]),
-      styles: { fontSize: 8 },
+      styles: { fontSize: 8, overflow: "linebreak", cellWidth: "wrap" },
+      columnStyles: {
+        0: { cellWidth: width * 0.7 },
+        1: { cellWidth: width * 0.3 },
+      },
       headStyles: { fillColor: [30, 30, 30] },
+      margin: { left: LEFT, right: RIGHT_MARGIN },
     });
     y = (doc as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
   }
@@ -109,44 +181,54 @@ export function generatePdfReport(result: ScanResult): Uint8Array {
   if (result.gemini?.explanations.length) {
     y = ensureSpace(doc, y, 30);
     y = addSectionTitle(doc, "Plain-English Explanations", y);
-    doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
 
     for (const explanation of result.gemini.explanations) {
-      y = ensureSpace(doc, y, 24);
-      doc.setFont("helvetica", "bold");
-      doc.text(`Issue ${explanation.issueId}`, 14, y);
-      y += 5;
-      doc.setFont("helvetica", "normal");
-      const lines = doc.splitTextToSize(explanation.plainEnglish, 180);
-      doc.text(lines, 14, y);
-      y += lines.length * 5 + 2;
-      doc.text(`Impact: ${explanation.userImpact}`, 14, y);
-      y += 5;
-      doc.text(`Fix: ${explanation.suggestedFix}`, 14, y);
-      y += 8;
+      y = ensureSpace(doc, y, 20);
+      y = writeWrapped(doc, `Issue ${explanation.issueId}`, y, {
+        fontStyle: "bold",
+        fontSize: 10,
+      });
+      y += 1;
+      y = writeWrapped(doc, explanation.plainEnglish, y, { fontSize: 10 });
+      y += 1;
+      y = writeWrapped(doc, `Impact: ${explanation.userImpact}`, y, {
+        fontSize: 10,
+      });
+      y += 1;
+      y = writeWrapped(doc, `Fix: ${explanation.suggestedFix}`, y, {
+        fontSize: 10,
+      });
+      y += 6;
     }
   }
 
   if (result.gemini?.testScenarios.length) {
     y = ensureSpace(doc, y, 30);
     y = addSectionTitle(doc, "Generated Test Scenarios", y);
-    doc.setFontSize(10);
 
     result.gemini.testScenarios.forEach((scenario, index) => {
-      y = ensureSpace(doc, y, 30);
-      doc.setFont("helvetica", "bold");
-      doc.text(`${index + 1}. ${scenario.title} (${scenario.priority})`, 14, y);
-      y += 6;
-      doc.setFont("helvetica", "normal");
+      y = ensureSpace(doc, y, 20);
+      y = writeWrapped(
+        doc,
+        `${index + 1}. ${scenario.title} (${scenario.priority})`,
+        y,
+        { fontStyle: "bold", fontSize: 10 },
+      );
+      y += 1;
+
       scenario.steps.forEach((step, stepIndex) => {
-        y = ensureSpace(doc, y, 8);
-        doc.text(`${stepIndex + 1}. ${step}`, 18, y);
-        y += 5;
+        y = writeWrapped(doc, `${stepIndex + 1}. ${step}`, y, {
+          fontSize: 10,
+          x: 18,
+        });
+        y += 1;
       });
-      y = ensureSpace(doc, y, 8);
-      doc.text(`Expected: ${scenario.expectedResult}`, 18, y);
-      y += 10;
+
+      y = writeWrapped(doc, `Expected: ${scenario.expectedResult}`, y, {
+        fontSize: 10,
+        x: 18,
+      });
+      y += 6;
     });
   }
 

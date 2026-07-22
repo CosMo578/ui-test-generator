@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 
 const NAVIGATION_TIMEOUT_MS = 60000;
 const SETTLE_TIMEOUT_MS = 5000;
+const LOAD_TIMEOUT_MS = 20000;
 
 const DESKTOP_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
@@ -75,16 +76,37 @@ export async function runPlaywrightScan(url: string): Promise<{
       // Continue anyway — axe can still analyze a partial DOM.
     });
 
+    // Wait for the window "load" event so loadEventEnd is populated when possible.
+    // If it never fires (slow third-parties), we still fall back below.
+    await page.waitForLoadState("load", { timeout: LOAD_TIMEOUT_MS }).catch(() => {
+      // Keep going — metrics will use a fallback for full load.
+    });
+
     const loadTime = await page.evaluate(() => {
       const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
       if (!entry) {
-        return { domContentLoaded: 0, load: 0 };
+        return { domContentLoaded: 0, load: Math.round(performance.now()) };
       }
+
+      const domContentLoaded =
+        entry.domContentLoadedEventEnd > 0
+          ? entry.domContentLoadedEventEnd - entry.startTime
+          : 0;
+
+      // loadEventEnd stays 0 until the load event fires. Prefer it when available;
+      // otherwise use navigation duration or elapsed time since page time origin.
+      let load = 0;
+      if (entry.loadEventEnd > 0) {
+        load = entry.loadEventEnd - entry.startTime;
+      } else if (entry.duration > 0) {
+        load = entry.duration;
+      } else {
+        load = performance.now() - entry.startTime;
+      }
+
       return {
-        domContentLoaded: Math.round(
-          Math.max(0, entry.domContentLoadedEventEnd - entry.startTime),
-        ),
-        load: Math.round(Math.max(0, entry.loadEventEnd - entry.startTime)),
+        domContentLoaded: Math.round(Math.max(0, domContentLoaded)),
+        load: Math.round(Math.max(0, load)),
       };
     });
 
